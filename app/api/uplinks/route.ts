@@ -1,7 +1,5 @@
-import { Pool } from "pg";
+import { pool } from "@/lib/db";
 import { connection } from "next/server";
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 export async function GET() {
   await connection();
