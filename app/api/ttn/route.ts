@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     [
       body.end_device_ids.dev_eui,
       body.received_at,
-      up.f_cnt ?? null,
+      up.f_cnt ?? 0,
       d.battery ?? null,
       up.rx_metadata?.[0]?.rssi ?? null,
       d.temperature ?? null,
