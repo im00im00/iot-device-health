@@ -118,3 +118,27 @@ export async function getAlerts(): Promise<Alert[]> {
 
   return alerts;
 }
+
+export type Draft = {
+  id: string; // bigint comes back as a string
+  dev_eui: string;
+  name: string;
+  kind: Alert["kind"];
+  message: string;
+  status: "draft" | "approved" | "rejected";
+  created_at: Date;
+  decided_at: Date | null;
+};
+
+// Newest drafts first, with the device name for the page
+const DRAFTS_SQL = `
+  SELECT a.id, a.dev_eui, d.name, a.kind, a.message, a.status, a.created_at, a.decided_at
+  FROM alert_drafts AS a
+  JOIN devices AS d ON d.dev_eui = a.dev_eui
+  ORDER BY a.created_at DESC
+  LIMIT 20`;
+
+export async function getDrafts(): Promise<Draft[]> {
+  const { rows } = await pool.query(DRAFTS_SQL);
+  return rows;
+}

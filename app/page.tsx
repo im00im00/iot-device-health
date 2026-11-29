@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getAlerts, getDevices, type Alert, type Device } from "@/lib/queries";
+import { getAlerts, getDevices, getDrafts, type Alert, type Device, type Draft } from "@/lib/queries";
+import { decideDraft } from "@/app/actions";
+import { AgentButton } from "@/app/agent-button";
 
 export default function Home() {
   return (
@@ -18,7 +20,7 @@ export default function Home() {
 
 async function Dashboard() {
   await connection(); // read fresh data on every visit, never cache
-  const [devices, alerts] = await Promise.all([getDevices(), getAlerts()]);
+  const [devices, alerts, drafts] = await Promise.all([getDevices(), getAlerts(), getDrafts()]);
   const names = new Map(devices.map((d) => [d.dev_eui, d.name]));
 
   return (
@@ -40,6 +42,27 @@ async function Dashboard() {
                 <span className="font-medium">{names.get(a.dev_eui) ?? a.dev_eui}</span>
                 <span className="text-sm text-zinc-600 dark:text-zinc-400">{describe(a)}</span>
               </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Drafts from the AI agent ({drafts.filter((d) => d.status === "draft").length} waiting)
+          </h2>
+          <AgentButton />
+        </div>
+        <p className="mt-1 text-xs text-zinc-500">
+          The agent writes a message for each new alert. Nothing goes to the customer until a person approves it.
+        </p>
+        {drafts.length === 0 ? (
+          <p className="mt-3 text-sm">No drafts yet. Click “Run agent”.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {drafts.map((d) => (
+              <DraftRow key={d.id} draft={d} />
             ))}
           </ul>
         )}
@@ -124,11 +147,56 @@ function DeviceRow({ device: d, alerts }: { device: Device; alerts: Alert[] }) {
   );
 }
 
-function Badge({ tone, children }: { tone: "ok" | "alert"; children: React.ReactNode }) {
-  const color =
-    tone === "ok"
-      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-      : "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300";
+function DraftRow({ draft: d }: { draft: Draft }) {
+  return (
+    <li className="px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span aria-hidden>{ICON[d.kind]}</span>
+        <span className="font-medium">{d.name}</span>
+        <span className="text-xs text-zinc-500">{time(d.created_at)}</span>
+        <span className="ml-auto">
+          {d.status === "draft" ? (
+            <Badge tone="wait">Waiting for approval</Badge>
+          ) : d.status === "approved" ? (
+            <Badge tone="ok">Approved</Badge>
+          ) : (
+            <Badge tone="muted">Rejected</Badge>
+          )}
+        </span>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed">{d.message}</p>
+      {d.status === "draft" && (
+        <form action={decideDraft} className="mt-3 flex gap-2">
+          <input type="hidden" name="id" value={d.id} />
+          <button
+            name="status"
+            value="approved"
+            className="rounded-md bg-emerald-600 px-3 py-1 text-sm font-medium text-white"
+          >
+            Approve
+          </button>
+          <button
+            name="status"
+            value="rejected"
+            className="rounded-md border border-zinc-300 px-3 py-1 text-sm font-medium dark:border-zinc-700"
+          >
+            Reject
+          </button>
+        </form>
+      )}
+    </li>
+  );
+}
+
+const TONE = {
+  ok: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+  alert: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300",
+  wait: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  muted: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+};
+
+function Badge({ tone, children }: { tone: keyof typeof TONE; children: React.ReactNode }) {
+  const color = TONE[tone];
   return (
     <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${color}`}>
       {children}
